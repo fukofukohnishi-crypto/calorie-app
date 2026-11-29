@@ -51,6 +51,8 @@ function uid() { return Date.now().toString(36) + Math.random().toString(36).sli
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
 function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function today() { return ymd(new Date()); }
+let curDate = null;   // ホームで選んでいる「記録する日」
+function recDate() { if (!curDate || curDate > today()) curDate = today(); return curDate; }
 function parseYmd(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
 function addDays(s, n) { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); }
 function fmtDate(s) { const d = parseYmd(s); return `${d.getMonth() + 1}月${d.getDate()}日(${'日月火水木金土'[d.getDay()]})`; }
@@ -95,9 +97,9 @@ function recentlyLoadedParts() {
 
 // 提案（指示書 16 章）
 function pickMenu(kind, opts = {}) {
-  const cond = S.condition[today()] || 'normal';
+  const cond = S.condition[recDate()] || 'normal';
   const loaded = recentlyLoadedParts();
-  const doneToday = new Set(S.logs.filter(l => l.date === today()).map(l => l.menuId));
+  const doneToday = new Set(S.logs.filter(l => l.date === recDate()).map(l => l.menuId));
   let pool = allMenus().filter(m => m.kind === kind);
   pool = pool.filter(m => !m.parts.includes('shoulder') || kind === 'care' || m.custom); // 肩に負荷をかける組み込みメニューは出さない
   if (kind === 'train' && cond !== 'normal') pool = pool.filter(m => m.intensity !== 'strength');
@@ -140,20 +142,27 @@ function closeSheet() { stopMenuTimer(); document.getElementById('sheet-root').i
 
 // ───────────── ホーム ─────────────
 function todaysFact() {
-  const d = new Date(); const n = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  const d = parseYmd(recDate()); const n = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
   return CARDS[n % CARDS.length];
 }
 function nextDow(dow) { const d = new Date(); const diff = (dow - d.getDay() + 7) % 7; d.setDate(d.getDate() + diff); return ymd(d); }
 function viewHome() {
-  const t = today(), cond = S.condition[t] || '';
+  const t = today(), d = recDate(), isToday = d === t, cond = S.condition[d] || '';
   const f = todaysFact(), fc = CAT_CHAR[f.cat];
+  const dlogs = S.logs.filter(l => l.date === d);
   const wk = periodRange('week'); const wlogs = S.logs.filter(l => inRange(l.date, wk));
   const tr = wlogs.filter(l => l.kind === 'train'), ca = wlogs.filter(l => l.kind === 'care');
   const nextSeitai = nextDow(S.schedule.seitaiDow), nextGym = nextDow(S.schedule.gymDow);
   return `
-  <div class="hero"><img src="img/cover.webp" alt=""><div class="ttl"><h1>からだのふしぎ研究所</h1></div></div>
+  <div class="hero"><img src="img/cover.webp" alt="からだのふしぎ研究所"></div>
   <div class="wrap">
-    <div class="row wrapx small t2" style="gap:6px">今日の体調（任意）
+    <div class="datebar">
+      <button onclick="shiftDate(-1)" aria-label="前の日">‹</button>
+      <div class="grow center"><div class="d">${fmtDate(d)}</div><div class="small ${isToday ? 'ink' : 't2'}" style="${isToday ? 'color:var(--c-green)' : ''}">${isToday ? '今日の記録' : 'この日に記録します'}</div></div>
+      <button onclick="shiftDate(1)" aria-label="次の日" ${isToday ? 'disabled style="opacity:.25"' : ''}>›</button>
+    </div>
+    ${!isToday ? `<div class="center" style="margin:-4px 0 8px"><button class="linkbtn" onclick="curDate=today();render()">今日に戻る</button></div>` : ''}
+    <div class="row wrapx small t2" style="gap:6px">${isToday ? '今日' : 'この日'}の体調（任意）
       ${[['normal', 'ふつう'], ['tired', '疲れ気味'], ['pain', '痛みあり']].map(([k, l]) =>
         `<button class="chip ${cond === k ? 'on' : ''}" onclick="setCond('${k}')">${l}</button>`).join('')}
     </div>
@@ -163,6 +172,18 @@ function viewHome() {
     <div class="bigbtns">
       <button class="bigbtn pink" onclick="startFlow('train')"><img src="${charImg('muscle', 'train')}" alt=""><b>ちょこトレ</b><span>身体を動かす、<br>筋肉を育てる。</span><em>はじめる ›</em></button>
       <button class="bigbtn green" onclick="startFlow('care')"><img src="${charImg('scapula', 'train')}" alt=""><b>ちょこケア</b><span>身体をほぐす、<br>緊張を和らげる。</span><em>はじめる ›</em></button>
+    </div>
+    <div class="bigbtns" style="margin-top:0">
+      <button class="btn pink tint ink" onclick="openPicker('train')">≡ メニューを選ぶ</button>
+      <button class="btn green tint ink" onclick="openPicker('care')">≡ メニューを選ぶ</button>
+    </div>
+
+    <div class="card">
+      <div class="label">📝 ${isToday ? '今日' : fmtDate(d)}にやったこと</div>
+      ${dlogs.length ? dlogs.map(l => `<div class="list-row"><span class="tag ${l.kind === 'train' ? 'pink' : 'green'} tint ink">${l.kind === 'train' ? 'トレ' : 'ケア'}</span>
+        <span class="grow">${esc(l.name)}<span class="small t2">　${l.reps ? l.reps + '回' : fmtSecs(l.secs)}</span></span>
+        <button class="btn sm" onclick="editLog('${l.id}')">編集</button></div>`).join('')
+        : `<div class="empty">ここに${isToday ? '今日' : 'この日'}の記録がたまっていきます</div>`}
     </div>
 
     <div class="card fact ${CHARS[fc].color}">
@@ -203,7 +224,8 @@ function viewHome() {
     </button>
   </div>`;
 }
-function setCond(k) { const t = today(); S.condition[t] = S.condition[t] === k ? undefined : k; if (!S.condition[t]) delete S.condition[t]; persist(); render(); }
+function shiftDate(n) { const d = addDays(recDate(), n); if (d > today()) return; curDate = d; render(); }
+function setCond(k) { const t = recDate(); S.condition[t] = S.condition[t] === k ? undefined : k; if (!S.condition[t]) delete S.condition[t]; persist(); render(); }
 
 // 座りタイマー：自分で開始する。画面を開いている間だけ動く
 let sit = {end: 0, mins: 45, iv: null};
@@ -254,13 +276,31 @@ function nextMenu() {
   flow.menu = m; flow.shown.push(m.id);
   showMenu(m);
 }
+// 一覧から選ぶ
+function openPicker(kind) {
+  if (!flow || flow.kind !== kind) flow = {kind, shown: [], maxSecs: 0, menu: null};
+  const loaded = recentlyLoadedParts();
+  const menus = allMenus().filter(m => m.kind === kind)
+    .sort((a, b) => (S.favorites.includes(b.id) - S.favorites.includes(a.id)));
+  const color = kind === 'train' ? 'pink' : 'green';
+  openSheet(`<div class="${color}"><h3 style="font-size:20px">${kind === 'train' ? 'ちょこトレ' : 'ちょこケア'}を選ぶ</h3>
+    <div class="small t2" style="margin-bottom:10px">${fmtDate(recDate())}に記録されます</div>
+    ${menus.map(m => {
+      const a = amount(m), tired = m.intensity === 'strength' && m.parts.some(p => loaded.has(p));
+      return `<button class="kcard" onclick="pickFromList('${m.id}')"><span style="font-size:24px">${m.icon || '•'}</span>
+        <div class="grow"><div style="font-weight:700">${S.favorites.includes(m.id) ? '★ ' : ''}${esc(m.name)}</div>
+        <div class="q">${m.unit === 'reps' ? a.reps + '回' : fmtSecs(a.secs)}・${m.parts.map(p => PARTS[p]).join('・')}${tired ? '・<span class="ink">最近使った部位</span>' : ''}</div></div>
+        <span class="t2">›</span></button>`; }).join('')}</div>`);
+}
+function pickFromList(id) { const m = menuById(id); flow.menu = m; if (!flow.shown.includes(id)) flow.shown.push(id); showMenu(m); }
+
 function showMenu(m, standalone = false) {
   if (standalone) flow = {kind: m.kind, shown: [m.id], maxSecs: 0, menu: m};
   const a = amount(m), color = m.color, ch = menuChar(m);
   const ev = m.ev ? EVIDENCE[m.ev] : null;
   const src = m.source ? SOURCES[m.source] : null;
   const fav = S.favorites.includes(m.id);
-  const cond = S.condition[today()];
+  const cond = S.condition[recDate()];
   openSheet(`<div class="${color}">
     <div class="row wrapx small" style="gap:6px;margin-bottom:4px">
       <span class="t2">時間の目安：</span>${[[0, 'こだわらない'], [30, '30秒'], [60, '1分'], [180, '3分']].map(([s, l]) =>
@@ -294,7 +334,8 @@ function showMenu(m, standalone = false) {
     </div>
     <div class="actions">
       <button class="done-btn" onclick="doneMenu('${m.id}')">やった！</button>
-      <div class="row"><button class="btn grow" onclick="nextMenu()">別のメニュー</button><button class="btn grow" onclick="closeSheet()">今はやらない</button></div>
+      <div class="row"><button class="btn grow" onclick="nextMenu()">別のメニュー</button><button class="btn grow" onclick="openPicker('${m.kind}')">一覧から選ぶ</button></div>
+      <button class="btn block" onclick="closeSheet()">今はやらない</button>
     </div></div>`);
 }
 function evidenceBox(evKey, note, sourceKey) {
@@ -332,12 +373,12 @@ function stopMenuTimer() { clearInterval(mt.iv); mt.iv = null; }
 function doneMenu(id) {
   const m = menuById(id), a = amount(m);
   const secs = m.unit === 'secs' ? a.secs : m.secs;   // 回数で数えるメニューは目安時間で時間を積む
-  S.logs.push({id: uid(), date: today(), ts: Date.now(), menuId: m.id, kind: m.kind, name: m.name,
+  S.logs.push({id: uid(), date: recDate(), ts: Date.now(), menuId: m.id, kind: m.kind, name: m.name,
     reps: m.unit === 'reps' ? a.reps : 0, secs, perSide: !!m.perSide, parts: [...m.parts]});
   persist(); mt.left = 0;
   const c = (m.cards || []).map(cid => CARDS.find(x => x.id === cid)).find(Boolean);
   openSheet(`<div class="${m.color}"><div class="mc-head"><img src="${charImg(menuChar(m), 'normal')}" alt="">
-    <h3>記録しました</h3><div class="t2">${esc(m.name)}${m.unit === 'reps' ? `　${a.reps}回` : `　${fmtSecs(a.secs)}`}</div></div>
+    <h3>記録しました</h3><div class="small t2">${fmtDate(recDate())}</div><div class="t2">${esc(m.name)}${m.unit === 'reps' ? `　${a.reps}回` : `　${fmtSecs(a.secs)}`}</div></div>
     <p class="center small t2">${m.parts.map(p => PARTS[p]).join('・')}に色がつきました。</p>
     ${c ? `<button class="card row" style="width:100%;text-align:left;margin-top:10px" onclick="openCard('${c.id}')"><span style="font-size:26px">📖</span>
       <div class="grow"><div class="small t2">ひとつ知る</div><b>${esc(c.q || c.title)}</b></div></button>` : ''}
