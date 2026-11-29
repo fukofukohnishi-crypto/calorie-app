@@ -155,7 +155,7 @@ function viewHome() {
   const tr = wlogs.filter(l => l.kind === 'train'), ca = wlogs.filter(l => l.kind === 'care');
   const nextSeitai = nextDow(S.schedule.seitaiDow), nextGym = nextDow(S.schedule.gymDow);
   return `
-  <div class="hero"><img src="img/cover.webp" alt="からだのふしぎ研究所"></div>
+  <div class="hero"><img src="img/header.webp" alt="からだの不思議研究所"></div>
   <div class="wrap">
     <div class="datebar">
       <button onclick="shiftDate(-1)" aria-label="前の日">‹</button>
