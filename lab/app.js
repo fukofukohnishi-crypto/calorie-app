@@ -151,7 +151,7 @@ function viewHome() {
   const tr = wlogs.filter(l => l.kind === 'train'), ca = wlogs.filter(l => l.kind === 'care');
   const nextSeitai = nextDow(S.schedule.seitaiDow), nextGym = nextDow(S.schedule.gymDow);
   return `
-  <div class="hero"><img src="img/cover.webp" alt=""><div class="ttl"><h1>からだのふしぎ研究所</h1><p>ちょっと動く。ひとつ知る。少しずつ変わる。</p></div></div>
+  <div class="hero"><img src="img/cover.webp" alt=""><div class="ttl"><h1>からだのふしぎ研究所</h1></div></div>
   <div class="wrap">
     <div class="row wrapx small t2" style="gap:6px">今日の体調（任意）
       ${[['normal', 'ふつう'], ['tired', '疲れ気味'], ['pain', '痛みあり']].map(([k, l]) =>
@@ -161,15 +161,18 @@ function viewHome() {
       <div class="small">疲れている日は、休むことも体の大切な仕事です。ちょこトレは軽いものだけを出します。</div></div>` : ''}
     ${cond === 'pain' ? `<div class="card orange tint small" style="margin-top:10px">痛みがある日は、無理に動かさなくて大丈夫です。強い痛みや、いつもと違う痛みが続く時は、医療機関に相談してください。ちょこトレは軽いものだけを出します。</div>` : ''}
     <div class="bigbtns">
-      <button class="bigbtn pink" onclick="startFlow('train')"><img src="${charImg('muscle', 'train')}" alt=""><b>ちょこトレ</b><span>身体を動かす、<br>筋肉を育てる。</span></button>
-      <button class="bigbtn green" onclick="startFlow('care')"><img src="${charImg('scapula', 'train')}" alt=""><b>ちょこケア</b><span>身体をほぐす、<br>緊張を和らげる。</span></button>
+      <button class="bigbtn pink" onclick="startFlow('train')"><img src="${charImg('muscle', 'train')}" alt=""><b>ちょこトレ</b><span>身体を動かす、<br>筋肉を育てる。</span><em>はじめる ›</em></button>
+      <button class="bigbtn green" onclick="startFlow('care')"><img src="${charImg('scapula', 'train')}" alt=""><b>ちょこケア</b><span>身体をほぐす、<br>緊張を和らげる。</span><em>はじめる ›</em></button>
     </div>
 
-    <button class="card row" style="width:100%;text-align:left" onclick="openCard('${f.id}')">
-      <img src="${charImg(fc, 'teach')}" style="width:76px;flex-shrink:0" alt="">
-      <div class="grow"><div class="label ${CHARS[fc].color} ink">🔎 今日の人体のふしぎ</div>
-        <div style="font-weight:700">${esc(f.q)}</div><div class="small t2">タップして読む</div></div>
-    </button>
+    <div class="card fact ${CHARS[fc].color}">
+      <div class="label ink">🔎 今日の人体のふしぎ</div>
+      <div class="row" style="align-items:flex-start">
+        <div class="grow"><div class="fact-q">${esc(f.q)}</div><div class="fact-a">${esc(f.basic)}</div></div>
+        <img src="${charImg(fc, 'teach')}" style="width:84px;flex-shrink:0" alt="">
+      </div>
+      <button class="linkbtn" onclick="openCard('${f.id}')">もっと詳しく・図鑑に入れる ›</button>
+    </div>
 
     <div class="card">
       <div class="row"><div class="label grow">🫙 今週のからだ貯金</div><button class="linkbtn" onclick="go('bank')">くわしく</button></div>
