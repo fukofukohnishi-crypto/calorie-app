@@ -32,6 +32,7 @@ function freshState() {
     overrides: {},       // menuId -> {reps, secs}
     condition: {},       // date -> 'normal' | 'tired' | 'pain'
     schedule: {seitaiDow: 3, gymDow: 6},
+    notify: {id: '', enabled: false, days: 2},
   };
 }
 let S;
@@ -154,7 +155,7 @@ function viewHome() {
   const tr = wlogs.filter(l => l.kind === 'train'), ca = wlogs.filter(l => l.kind === 'care');
   const nextSeitai = nextDow(S.schedule.seitaiDow), nextGym = nextDow(S.schedule.gymDow);
   return `
-  <div class="hero"><img src="img/cover.webp" alt="からだのふしぎ研究所"></div>
+  <div class="hero"><img src="img/header.webp" alt="からだの不思議研究所"></div>
   <div class="wrap">
     <div class="datebar">
       <button onclick="shiftDate(-1)" aria-label="前の日">‹</button>
@@ -375,7 +376,7 @@ function doneMenu(id) {
   const secs = m.unit === 'secs' ? a.secs : m.secs;   // 回数で数えるメニューは目安時間で時間を積む
   S.logs.push({id: uid(), date: recDate(), ts: Date.now(), menuId: m.id, kind: m.kind, name: m.name,
     reps: m.unit === 'reps' ? a.reps : 0, secs, perSide: !!m.perSide, parts: [...m.parts]});
-  persist(); mt.left = 0;
+  persist(); mt.left = 0; notifyPing();
   const c = (m.cards || []).map(cid => CARDS.find(x => x.id === cid)).find(Boolean);
   openSheet(`<div class="${m.color}"><div class="mc-head"><img src="${charImg(menuChar(m), 'normal')}" alt="">
     <h3>記録しました</h3><div class="small t2">${fmtDate(recDate())}</div><div class="t2">${esc(m.name)}${m.unit === 'reps' ? `　${a.reps}回` : `　${fmtSecs(a.secs)}`}</div></div>
@@ -606,6 +607,7 @@ function viewLab() {
     <div class="card"><div class="label">📅 予定の曜日</div>
       <div class="row" style="margin-bottom:8px"><span class="grow">整体</span>${dowSelect('seitaiDow')}</div>
       <div class="row"><span class="grow">ジム</span>${dowSelect('gymDow')}</div></div>
+    ${notifyCard()}
     <div class="card"><div class="label">💾 バックアップ</div>
       <div class="small t2" style="margin-bottom:8px">記録はこの端末の中だけに保存されています。機種変更の前などに書き出してください。</div>
       <div class="row"><button class="btn grow" onclick="exportJson()">書き出す</button>
@@ -690,7 +692,7 @@ function gymSet(i, k, v) {
   if (k === 'sets') { e.sets = Math.max(1, Math.min(10, Math.round(e.sets))); e.done = Array.from({length: e.sets}, (_, j) => e.done[j] || false); }
   persist(); editGym(gymSession.id);
 }
-function gymDot(i, k) { const e = gymSession.exercises[i]; e.done[k] = !e.done[k]; persist(); editGym(gymSession.id); }
+function gymDot(i, k) { const e = gymSession.exercises[i]; e.done[k] = !e.done[k]; persist(); if (e.done[k]) notifyPing(); editGym(gymSession.id); }
 function gymPick(i, k, v) { gymSession.exercises[i][k] = v; persist(); editGym(gymSession.id); }
 function gymStop(i) { const e = gymSession.exercises[i]; e.stopped = !e.stopped; persist(); editGym(gymSession.id); if (e.stopped) toast('中止にしました。無理をしないでくださいね'); }
 function gymDel(i) { if (!confirm('この種目を外しますか？')) return; gymSession.exercises.splice(i, 1); persist(); editGym(gymSession.id); }
@@ -802,6 +804,72 @@ function saveCustom(id) {
   delete S.overrides[m.id];
   persist(); openMyMenus(); toast('保存しました');
 }
+
+// ── お知らせ（Web Push）──
+// サーバーに送るのは、端末ID・通知の宛先・最後に記録した時刻・日数だけ。記録の中身は送らない。
+function isStandalone() { return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; }
+function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+function notifyCard() {
+  const n = S.notify, ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  let body;
+  if (!pushSupported()) {
+    body = ios && !isStandalone()
+      ? '<div class="small">iPhone では、Safari の共有ボタン →「ホーム画面に追加」で追加したアプリから開くと使えます。</div>'
+      : '<div class="small">このブラウザでは通知を使えません。</div>';
+  } else if (!n.enabled) {
+    body = `<div class="small t2" style="margin-bottom:8px">決めた日数のあいだ記録がない時だけ、13時ごろに1回お知らせします。送るのは「最後に記録した時刻」だけで、記録の中身は送りません。</div>
+      ${daysSeg()}<button class="btn block primary" style="margin-top:10px" onclick="enableNotify()">お知らせを受け取る</button>`;
+  } else {
+    body = `<div class="small" style="margin-bottom:8px">✅ オン：記録がない日が続いたら、13時ごろにお知らせします。</div>${daysSeg()}
+      <div class="row" style="margin-top:10px"><button class="btn grow" onclick="testNotify()">テスト通知</button><button class="btn grow" onclick="disableNotify()">止める</button></div>`;
+  }
+  return `<div class="card"><div class="label">🔔 お知らせ</div>${body}</div>`;
+}
+function daysSeg() {
+  return `<div class="small t2" style="margin-bottom:4px">何日記録がなかったら？</div><div class="seg">${[[1, '今日まだ'], [2, '2日'], [3, '3日']].map(([d, l]) =>
+    `<button class="${S.notify.days === d ? 'on' : ''}" onclick="setNotifyDays(${d})">${l}</button>`).join('')}</div>`;
+}
+async function notifyApi(body) {
+  const r = await fetch('/api/notify', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
+  return d;
+}
+function b64ToBytes(s) { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+function lastRecordTs() {
+  const ts = [...S.logs.map(l => l.ts || 0), ...S.gym.map(g => parseYmd(g.date).getTime() + 12 * 3600000)];
+  return ts.length ? Math.min(Date.now(), Math.max(...ts)) : Date.now();
+}
+async function enableNotify() {
+  try {
+    if (await Notification.requestPermission() !== 'granted') { toast('通知が許可されませんでした（設定アプリから変更できます）'); return; }
+    const reg = await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    const {publicKey} = await (await fetch('/api/notify')).json();
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey)});
+    if (!S.notify.id) S.notify.id = (uid() + uid()).replace(/[^a-z0-9]/g, '').slice(0, 24);
+    await notifyApi({action: 'subscribe', id: S.notify.id, subscription: sub.toJSON(), days: S.notify.days, last: lastRecordTs()});
+    S.notify.enabled = true; persist(); render(); toast('お知らせをオンにしました');
+  } catch (e) { toast('オンにできませんでした：' + e.message); }
+}
+async function disableNotify() {
+  try {
+    if (S.notify.id) await notifyApi({action: 'unsubscribe', id: S.notify.id}).catch(() => {});
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe();
+  } catch (e) {}
+  S.notify.enabled = false; persist(); render(); toast('お知らせを止めました');
+}
+async function setNotifyDays(d) {
+  S.notify.days = d; persist(); render();
+  if (S.notify.enabled) notifyApi({action: 'settings', id: S.notify.id, days: d}).catch(e => toast('保存できませんでした：' + e.message));
+}
+async function testNotify() {
+  try { const r = await notifyApi({action: 'test', id: S.notify.id}); toast(r.ok ? 'テスト通知を送りました' : '送れませんでした（' + r.status + '）'); }
+  catch (e) { toast('送れませんでした：' + e.message); }
+}
+function notifyPing() { if (S.notify.enabled && S.notify.id) notifyApi({action: 'ping', id: S.notify.id}).catch(() => {}); }
 
 // ── バックアップ ──
 function exportJson() {
