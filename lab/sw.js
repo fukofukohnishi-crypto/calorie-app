@@ -1,4 +1,4 @@
-// からだのふしぎ研究所：通知だけを扱う Service Worker（キャッシュはしない）
+// からだの不思議研究所：通知だけを扱う Service Worker（キャッシュはしない）
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 
@@ -9,7 +9,7 @@ const MESSAGES = [
 ];
 self.addEventListener('push', e => {
   const body = MESSAGES[Math.floor(Math.random() * MESSAGES.length)];
-  e.waitUntil(self.registration.showNotification('からだのふしぎ研究所', {
+  e.waitUntil(self.registration.showNotification('からだの不思議研究所', {
     body, icon: 'img/icon.png', badge: 'img/icon.png', tag: 'chokotore',
   }));
 });

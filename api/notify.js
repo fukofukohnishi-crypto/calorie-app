@@ -1,4 +1,4 @@
-// からだのふしぎ研究所の通知の登録・記録時刻の更新
+// からだの不思議研究所の通知の登録・記録時刻の更新
 // 保存するのは、端末ID・通知の宛先・最後に記録した時刻・何日で知らせるか、だけ。記録の中身は受け取らない。
 import { REDIS_URL, REDIS_TOKEN, redis, getVapid, validSubscription, sendPush } from './_push.js';
 
