@@ -1,4 +1,4 @@
-// からだのふしぎ研究所 — アプリ本体
+// からだの不思議研究所 — アプリ本体
 // 記録はこの端末の localStorage だけに保存し、外部には送らない。
 
 // ───────────── 保存 ─────────────
@@ -188,7 +188,7 @@ function viewHome() {
     </div>
 
     <div class="card fact ${CHARS[fc].color}">
-      <div class="label ink">🔎 今日の人体のふしぎ</div>
+      <div class="label ink">🔎 今日の人体の不思議</div>
       <div class="row" style="align-items:flex-start">
         <div class="grow"><div class="fact-q">${esc(f.q)}</div><div class="fact-a">${esc(f.basic)}</div></div>
         <img src="${charImg(fc, 'teach')}" style="width:84px;flex-shrink:0" alt="">
